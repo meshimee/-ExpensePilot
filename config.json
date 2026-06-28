@@ -1,0 +1,13 @@
+{
+    "currency": "₹",
+    "monthlyBudget": 50000,
+    "budgets": {
+        "food": 10000,
+        "groceries": 4000,
+        "shopping": 5000,
+        "medicine/health": 5000,
+        "bills": 4000,
+        "investments": 15000,
+        "emi": 11000
+    }
+}

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ExpensePilot Dashboard</title>
+<script src="data.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#e6edf3;font:15px Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 24px;background:#161b22;border-bottom:1px solid #30363d}
+h1{margin:0;color:#58a6ff}
+.container{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;padding:20px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:18px}
+.full{grid-column:1/-1}
+.kpi{font-size:34px;font-weight:bold;color:#3fb950}
+.small{color:#8b949e}
+.bar{height:12px;background:#30363d;border-radius:8px;overflow:hidden;margin-top:8px}
+.fill{height:100%;background:#3fb950}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid #30363d;text-align:left}
+svg{width:100%;height:300px}
+.legend div{margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>💰 ExpensePilot</h1>
+<div id="month"></div>
+</header>
+
+<div class="container">
+<div class="card">
+<h2>Monthly Spend</h2>
+<div class="kpi" id="spent">₹0</div>
+<div class="small" id="budgetText"></div>
+<div class="bar"><div class="fill" id="budgetFill"></div></div>
+</div>
+
+<div class="card">
+<h2>Projected Month End</h2>
+<div class="kpi" id="projection">₹0</div>
+<div class="small" id="pace"></div>
+</div>
+
+<div class="card">
+<h2>Category Split</h2>
+<svg id="donut" viewBox="0 0 300 300"></svg>
+<div class="legend" id="legend"></div>
+</div>
+
+<div class="card">
+<h2>Budget Progress</h2>
+<div id="budgetList"></div>
+</div>
+
+<div class="card full">
+<h2>Recent Transactions</h2>
+<table>
+<thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th></tr></thead>
+<tbody id="tx"></tbody>
+</table>
+</div>
+
+<div class="card full">
+<h2>Insights</h2>
+<ul id="insights"></ul>
+</div>
+</div>
+
+<script>
+const DATA=(window.EXPENSE_DATA&&window.EXPENSE_DATA.length)?window.EXPENSE_DATA:[
+{date:"2026-06-28",category:"food",amount:420,note:"Swiggy",type:"expense"},
+{date:"2026-06-28",category:"travel",amount:250,note:"Ola",type:"expense"},
+{date:"2026-06-27",category:"groceries",amount:800,note:"Blinkit",type:"expense"}
+];
+
+const CONFIG=window.EXPENSE_CONFIG||{
+currency:"₹",
+monthlyBudget:50000,
+budgets:{food:7000,travel:3000,groceries:4000,clothes:5000,rent:15000,bills:5000,luxuries:5000,investments:10000,health:3000,education:3000,other:2000}
+};
+
+const nf=new Intl.NumberFormat("en-IN");
+const now=new Date();
+const ym=now.toISOString().slice(0,7);
+document.getElementById("month").textContent=ym;
+
+const rows=DATA.filter(x=>x.date.startsWith(ym)&&x.type!=="income");
+const spent=rows.reduce((s,r)=>s+r.amount,0);
+document.getElementById("spent").textContent=CONFIG.currency+nf.format(spent);
+document.getElementById("budgetText").textContent="Budget: "+CONFIG.currency+nf.format(CONFIG.monthlyBudget);
+
+const pct=Math.min(spent/CONFIG.monthlyBudget*100,100);
+document.getElementById("budgetFill").style.width=pct+"%";
+
+const day=now.getDate();
+const days=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+const projected=(spent/day)*days;
+document.getElementById("projection").textContent=CONFIG.currency+nf.format(Math.round(projected));
+document.getElementById("pace").textContent=projected>CONFIG.monthlyBudget?"Over budget pace":"Within budget pace";
+
+const cats={};
+rows.forEach(r=>cats[r.category]=(cats[r.category]||0)+r.amount);
+
+const colors=["#58a6ff","#3fb950","#f0883e","#a371f7","#ff7b72","#d29922","#56d364","#79c0ff"];
+const svg=document.getElementById("donut");
+let start=0,index=0,total=Math.max(spent,1);
+
+Object.entries(cats).forEach(([name,val])=>{
+ const frac=val/total;
+ const end=start+frac*Math.PI*2;
+ const cx=150,cy=150,r=100;
+ const x1=cx+r*Math.cos(start),y1=cy+r*Math.sin(start);
+ const x2=cx+r*Math.cos(end),y2=cy+r*Math.sin(end);
+ const large=frac>0.5?1:0;
+ const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+ p.setAttribute("d",`M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`);
+ p.setAttribute("fill",colors[index%colors.length]);
+ svg.appendChild(p);
+ document.getElementById("legend").innerHTML+=`<div><span style="display:inline-block;width:12px;height:12px;background:${colors[index%colors.length]}"></span> ${name}: ${CONFIG.currency}${nf.format(val)}</div>`;
+ start=end;
+ index++;
+});
+const c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+c.setAttribute("cx",150);c.setAttribute("cy",150);c.setAttribute("r",55);c.setAttribute("fill","#161b22");
+svg.appendChild(c);
+
+let topCategory="None",maxAmount=0;
+Object.entries(cats).forEach(([k,v])=>{if(v>maxAmount){maxAmount=v;topCategory=k;}});
+
+const budgetDiv=document.getElementById("budgetList");
+Object.entries(CONFIG.budgets).forEach(([k,b])=>{
+ const used=cats[k]||0;
+ const p=Math.min(used/b*100,100);
+ budgetDiv.innerHTML+=`<div style="margin-bottom:10px">${k} (${CONFIG.currency}${nf.format(used)} / ${CONFIG.currency}${nf.format(b)})<div class="bar"><div class="fill" style="width:${p}%;background:${used>b?'#ff4d4f':'#3fb950'}"></div></div></div>`;
+});
+
+const tx=document.getElementById("tx");
+rows.slice().reverse().forEach(r=>{
+ tx.innerHTML+=`<tr><td>${r.date}</td><td>${r.category}</td><td>${r.note}</td><td>${CONFIG.currency}${nf.format(r.amount)}</td></tr>`;
+});
+
+const ul=document.getElementById("insights");
+if(topCategory!=="None"){
+ ul.innerHTML+=`<li>Largest category: <b>${topCategory}</b> (${CONFIG.currency}${nf.format(maxAmount)}).</li>`;
+ ul.innerHTML+=`<li>Reducing ${topCategory} by 20% saves about <b>${CONFIG.currency}${nf.format(maxAmount*0.2*12)}</b> per year.</li>`;
+}
+const disc=(cats.food||0)+(cats.clothes||0)+(cats.luxuries||0);
+ul.innerHTML+=`<li>Discretionary spending: <b>${CONFIG.currency}${nf.format(disc)}</b>.</li>`;
+ul.innerHTML+=`<li>${spent<=CONFIG.monthlyBudget?"✅ Within budget":"⚠️ Budget exceeded"}.</li>`;
+</script>
+</body>
+</html>
